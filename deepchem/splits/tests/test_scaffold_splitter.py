@@ -1,6 +1,7 @@
 import unittest
 
 import deepchem as dc
+import numpy as np
 from deepchem.splits.splitters import ScaffoldSplitter
 
 
@@ -34,3 +35,35 @@ class TestScaffoldSplitter(unittest.TestCase):
         invalid_smiles = r's1cc(nc1\[NH]=C(\N)N)C'
         scaffold = _generate_scaffold(invalid_smiles)
         self.assertIsNone(scaffold)
+
+    def test_scaffold_groups_stay_in_one_split(self):
+        smiles = [
+            "c1ccccc1", "Cc1ccccc1", "Oc1ccccc1",
+            "c1ccncc1", "Cc1ccncc1",
+            "C1CCCC1", "CC1CCCC1",
+            "C1CCCCC1",
+        ]
+        dataset = dc.data.NumpyDataset(
+            X=np.zeros((len(smiles), 1)),
+            y=np.zeros((len(smiles), 1)),
+            ids=smiles,
+        )
+        splitter = ScaffoldSplitter()
+        splits = splitter.split(
+            dataset, frac_train=0.5, frac_valid=0.25, frac_test=0.25, seed=123)
+        self.assertEqual(
+            splits,
+            splitter.split(
+                dataset, frac_train=0.5, frac_valid=0.25, frac_test=0.25,
+                seed=123))
+
+        split_sets = [set(indices) for indices in splits]
+        assigned = [index for indices in splits for index in indices]
+        self.assertEqual(set(assigned), set(range(len(smiles))))
+        self.assertEqual(len(assigned), len(set(assigned)))
+
+        scaffold_groups = splitter.generate_scaffolds(dataset)
+        self.assertTrue(any(len(group) > 1 for group in scaffold_groups))
+        for group in scaffold_groups:
+            self.assertEqual(
+                sum(set(group).issubset(split) for split in split_sets), 1)
